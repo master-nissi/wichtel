@@ -6,6 +6,32 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const mem = { get: k => { try { return JSON.parse(localStorage.getItem('wichtel.' + k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem('wichtel.' + k, JSON.stringify(v)); } catch { /* privat */ } } };
 const S = { theme: 0, h: 11, play: !calm, cloud: false, open: -1 };
 
+/* ---------- PC- oder Smartphone-Ansicht ---------- */
+// Am PC läuft die Handy-Ansicht in einem Rahmen, am Handy wird die Seite so breit wie am PC gerechnet.
+let phone = null;
+const root = document.documentElement, handy = matchMedia('(pointer:coarse)').matches && Math.min(window.screen.width, window.screen.height) < 800;
+const mark = d => $$('#devsw button').forEach(b => b.setAttribute('aria-pressed', b.dataset.d === d));
+const fit = () => { if (phone) phone.parentNode.style.transform = `translate(-50%,-50%) scale(${Math.min(1, (innerHeight - 88) / 872, (innerWidth - 24) / 418)})`; };
+root.classList.toggle('framed', self !== top);
+mark(handy ? 'phone' : 'pc');
+$('#devsw').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.getAttribute('aria-pressed') === 'true') return;
+  const d = b.dataset.d; mark(d);
+  if (handy) { $('meta[name=viewport]').content = d === 'pc' ? 'width=1280' : 'width=device-width,initial-scale=1,viewport-fit=cover'; return; }
+  if (d === 'pc') { location.hash = phone.contentWindow.location.hash; location.reload(); return; }
+  const w = document.createElement('div'); w.className = 'phone';
+  w.innerHTML = '<div><iframe title="Smartphone-Ansicht"></iframe></div>';
+  phone = $('iframe', w); phone.src = location.pathname + '?ansicht=smartphone' + location.hash;
+  document.body.append(w); root.classList.add('asphone'); fit();
+  phone.addEventListener('load', () => { const f = phone.contentWindow; f.addEventListener('hashchange', () => { if (f.location.hash) { history.replaceState(null, '', f.location.hash); route(true); } }); });
+});
+// Im Handyrahmen steuert der Header die Seite im Rahmen
+$('.bar').addEventListener('click', e => {
+  const a = e.target.closest('a'); if (!a || !phone) return;
+  e.preventDefault(); e.stopPropagation(); const f = phone.contentWindow; f.location.hash = ''; f.location.hash = a.getAttribute('href');
+}, true);
+addEventListener('resize', fit);
+
 /* ---------- Reiter ---------- */
 function route(first) {
   const id = location.hash.slice(1) || 'display';
