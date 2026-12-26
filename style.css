@@ -117,6 +117,18 @@ code{font-family:ui-monospace,Consolas,monospace;font-size:.9em}
 .faq{padding-top:72px}.faq h3{font-size:32px;margin-bottom:16px}
 .faq details{border-top:1px solid var(--line);padding:10px 0}.faq details p{color:var(--mut);padding:4px 0 14px;max-width:42em}
 
+.case{padding:130px 0 110px;background:#101012}
+.case .head{padding-bottom:0}
+#case3{display:block;width:100%;height:min(72vh,640px);cursor:grab;touch-action:pan-y}#case3:active{cursor:grabbing}
+.casectl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px 56px;max-width:720px}
+.casectl label,.casectl legend{display:block;font-weight:600;font-size:15px;margin-bottom:4px}
+.plain::-webkit-slider-runnable-track{background:var(--line)!important}.plain::-moz-range-track{background:var(--line)!important}
+.sw{display:flex;gap:4px}.sw label{position:relative;width:44px;height:44px;margin:0;cursor:pointer;display:grid;place-items:center}
+.sw input{position:absolute;inset:0;opacity:0;margin:0}.sw span{width:28px;height:28px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,255,255,.35)}
+.sw input:checked+span{outline:2px solid var(--link);outline-offset:3px}.sw input:focus-visible+span{outline:3px solid #fff;outline-offset:3px}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:44px;margin-top:72px}.facts p{color:var(--mut);margin-top:10px}
+.dl{margin-top:60px;display:flex;flex-wrap:wrap;gap:20px 56px;align-items:flex-start}.dl ul{list-style:none;padding:0;color:var(--mut)}.dl li{min-height:44px;display:flex;flex-wrap:wrap;align-items:center;gap:0 .3em}.dl li a{line-height:44px}
+
 .more{padding:150px 0;text-align:center}.more .lead{margin:22px auto 30px}
 
 .phero{min-height:100svh;padding:96px 22px 60px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center}
@@ -155,6 +167,7 @@ footer{background:#101012;color:var(--mut);font-size:14px;padding:32px 0 calc(32
 @media(max-width:800px){
   .left,.right{inset:auto 22px calc(34px + env(safe-area-inset-bottom));width:auto;text-align:center}
   .left br,.right br{display:none}
+  .case{padding:90px 0}.facts,.casectl{grid-template-columns:minmax(0,1fr)}.facts{gap:32px}#case3{height:min(60vh,440px)}
   .pick,.cols{grid-template-columns:minmax(0,1fr);gap:36px}
   .side>p{min-height:0}
   .themes,.setup,.base,.ideas{padding:90px 0}

@@ -54,7 +54,7 @@
   </section>
 
   <section class="setup" id="einrichten">
-    <div class="wrap head"><h2 class="big rv">In sechs Schritten <br>am Netz.</h2><p class="lead rv">Du brauchst Home Assistant, ein USB-Datenkabel und einen Kaffee.</p><div class="prog" role="progressbar" aria-label="Fortschritt" aria-valuemin="0" aria-valuemax="6"><i></i></div></div>
+    <div class="wrap head"><h2 class="big rv">In sieben Schritten <br>am Netz.</h2><p class="lead rv">Du brauchst Home Assistant, ein USB-Datenkabel und einen Kaffee. Alle Codes liegen offen auf <a href="https://github.com/master-nissi/wichtel" target="_blank" rel="noopener">GitHub</a>.</p><div class="prog" role="progressbar" aria-label="Fortschritt" aria-valuemin="0" aria-valuemax="7"><i></i></div></div>
     <ol class="wrap steps" id="steps">
       <li><h3>Solarwerte in Home Assistant holen</h3>
         <p>Siehst du deinen Sungrow-Wechselrichter dort schon? Dann weiter mit Schritt 2.</p>
@@ -71,12 +71,13 @@
           <fieldset class="f"><legend>USB-Buchsen am Display</legend><div class="seg"><label><input type="radio" name="board" value="ESP32-2432S028" checked><span>Eine</span></label><label><input type="radio" name="board" value="ESP32-2432S028-7789"><span>Zwei</span></label><label><input type="radio" name="board" value="ESP32-2432S028-9342"><span>Zwei, Variante B</span></label></div><p class="hint">Variante B nur, wenn das Bild mit „Zwei“ verdreht ist oder falsche Farben hat.</p></fieldset>
           <fieldset class="f"><legend>Woher kommen die Werte?</legend><div class="seg"><label><input type="radio" name="src" value="neu" checked><span>Sungrow Modbus</span></label><label><input type="radio" name="src" value="yaml"><span>YAML-Paket</span></label><label><input type="radio" name="src" value="own"><span>Andere</span></label></div><p class="hint" id="srchint"></p></fieldset>
           <div class="f" id="fdev"><label for="dev">Gerätename in den Entitäten</label><input id="dev" type="text" value="sh10rt" spellcheck="false" autocapitalize="off" autocomplete="off"><p class="hint">Steht in Home Assistant bei jeder Entität vorne: sensor.<b id="devx">sh10rt</b>_battery_level</p></div>
+          <label class="ck"><input type="checkbox" id="flip"><span>Bild um 180 Grad drehen</span></label>
           <details><summary>Entitäten und Vorzeichen</summary><div id="ents"></div>
             <label class="ck"><input type="checkbox" id="kw"><span>Leistung kommt in kW statt W</span></label>
             <label class="ck"><input type="checkbox" id="ninv"><span>Netz: positiv heißt Einspeisung</span></label>
             <label class="ck"><input type="checkbox" id="ainv" checked><span>Akku: positiv heißt Entladen</span></label></details>
         </form>
-        <div class="out"><p>Im Device Builder ein neues Gerät <b>Wichtel Solar</b> anlegen, auf Edit gehen und alles durch das hier ersetzen:</p><div class="code tall" data-code="yaml"></div><p class="hint">Die Schlüssel würfelt dein Browser aus. Sie bleiben auf diesem Gerät.</p></div></li>
+        <div class="out"><p>Im Device Builder ein neues Gerät <b>Wichtel Solar</b> anlegen, auf Edit gehen und alles durch das hier ersetzen:</p><div class="code tall" data-code="yaml"></div><p class="hint">Die Schlüssel würfelt dein Browser aus. Sie bleiben auf diesem Gerät.</p><p class="hint">Dein Code lädt den Rest von GitHub nach: <a href="https://github.com/master-nissi/wichtel/blob/main/esphome/solar-cyd.yaml" target="_blank" rel="noopener">solar-cyd.yaml ansehen</a></p></div></li>
       <li><h3>Aufs Display spielen</h3>
         <p>Beim ersten Mal per Kabel, danach geht alles über WLAN.</p>
         <ul><li>Im Device Builder auf Install. Das erste Übersetzen dauert ein paar Minuten.</li><li>Display mit dem Computer verbinden und den USB-Weg wählen. Chrome oder Edge fragen nach dem Anschluss.</li><li>Lässt der Browser USB nicht zu: Datei herunterladen und über <a href="https://web.esphome.io" target="_blank" rel="noopener">web.esphome.io</a> aufspielen.</li></ul>
@@ -84,7 +85,14 @@
       <li><h3>In Home Assistant hinzufügen</h3>
         <p>Unter Einstellungen, Geräte & Dienste taucht <b>Wichtel Solar</b> als entdeckt auf. Hinzufügen, fertig. Fragt er nach einem Schlüssel, ist es der aus deinem Code unter <code>encryption</code>.</p>
         <p>Danach hast du dort Theme, Display-Helligkeit, die bunte LED auf der Rückseite und einen Schalter Demo.</p></li>
-      <li><h3>Hinstellen und angeben</h3>
+      <li><h3>Gehäuse drucken und aufhängen</h3>
+        <p>Lad dir die <a href="gehaeuse/cyd-gehaeuse.3mf" download>Druckdatei für Bambu Studio</a> und druck beide Teile ohne Stützen. <a href="#gehaeuse">Mehr zum Gehäuse</a></p>
+        <ul><li>Wandplatte anschrauben, die zwei Haken nach oben. Links ein festes Loch, rechts ein Langloch zum Ausrichten. Der Abstand von 60 mm passt auch auf eine Unterputzdose.</li>
+        <li>Display mit dem Glas nach unten in die Front legen, USB zur seitlichen Öffnung. Vier Schrauben M2,5 × 6 nur so weit eindrehen, bis der Kopf die Platine berührt.</li>
+        <li>Kabel einstecken, Front oben in die Haken hängen und unten an die Wand klappen.</li>
+        <li>Eine Senkschraube M3 × 12 von unten eindrehen. Fertig.</li></ul>
+        <p class="tip">Steht das Bild auf dem Kopf? Setz in Schritt 3 das Häkchen „Bild um 180 Grad drehen“ und installiere noch mal über WLAN.</p></li>
+      <li><h3>Hinsehen und angeben</h3>
         <p>Schalte Demo ein und sieh dir einen ganzen Sonnentag in einer Minute an. Schalte es wieder aus, und das Display zeigt deine echte Anlage.</p>
         <p>Tipp aufs Display, bis dir das Theme gefällt.</p></li>
     </ol>
@@ -93,6 +101,23 @@
       <details><summary>Das Bild ist weiß, verdreht oder in falschen Farben</summary><p>Wähl in Schritt 3 die andere Buchsen-Variante und installiere noch mal. Das geht jetzt über WLAN.</p></details>
       <details><summary>Es zeigt Bezug, obwohl ich einspeise</summary><p>In Schritt 3 unter Entitäten und Vorzeichen das Häkchen bei Netz umschalten. Beim Akku genauso, falls Laden und Entladen vertauscht sind.</p></details>
       <details><summary>Kann etwas kaputtgehen?</summary><p>Nein. Das Display liest nur mit und kann deine Anlage nicht steuern. Zeigt es Unsinn, spielst du einfach neu auf.</p></details>
+    </div>
+  </section>
+
+  <section class="case" id="gehaeuse">
+    <div class="wrap head"><h2 class="big rv">Ab an die Wand.</h2><p class="lead rv">Zwei Teile für deinen P2S. Keine Stützen, kein Kleber, eine einzige Schraube zum Öffnen.</p></div>
+    <canvas id="case3" role="img" aria-label="Wandgehäuse mit Display, drehbar"></canvas>
+    <div class="wrap casectl">
+      <div><label for="explode">Auseinanderziehen</label><input type="range" id="explode" class="plain" min="0" max="1" step="0.01" value="0"></div>
+      <fieldset><legend>Farbe der Front</legend><div class="sw" id="sw"></div></fieldset>
+    </div>
+    <div class="wrap facts">
+      <div class="rv"><h3>Drucken</h3><p>PLA oder PETG, 0,2 mm Schichthöhe, 3 Wände, 15 % Füllung. Die Teile liegen schon richtig, die Front mit dem Gesicht nach unten. Zusammen höchstens 50 g.</p></div>
+      <div class="rv"><h3>Dazu brauchst du</h3><p>4 Schrauben M2,5 × 6 und 1 Senkschraube M3 × 12. Für die Wand 2 Schrauben bis 4 mm mit Dübeln. Am schönsten sieht ein gewinkeltes USB-Kabel aus.</p></div>
+      <div class="rv"><h3>Erst die Front</h3><p>Das Gehäuse ist nach veröffentlichten Maßen konstruiert und noch an keinem echten Display probiert. Druck zuerst die Front und leg das Display hinein. Passt es, folgt die Wandplatte.</p></div>
+    </div>
+    <div class="wrap dl"><a class="btn" href="gehaeuse/cyd-gehaeuse.3mf" download>3MF für Bambu Studio laden</a>
+      <ul><li><a href="gehaeuse/cyd-gehaeuse.sc" download>SolidCraft-Datei</a> zum Ändern, mit Parametern</li><li><a href="gehaeuse/cyd-gehaeuse.step" download>STEP</a> für andere CAD-Programme</li><li>STL einzeln: <a href="gehaeuse/cyd-front.stl" download>Front</a> und <a href="gehaeuse/cyd-wandplatte.stl" download>Wandplatte</a></li><li><a href="https://github.com/master-nissi/wichtel/tree/main/gehaeuse" target="_blank" rel="noopener">Alle Dateien auf GitHub</a></li></ul>
     </div>
   </section>
 
@@ -125,7 +150,7 @@
         <p class="tip">Nach dem Einstecken braucht der Sensor etwa eine Minute zum Aufwärmen und meldet so lange Unsinn. Am HC-SR501 stellst du mit den beiden Drehreglern Reichweite und Haltezeit ein. Haltezeit am besten ganz klein.</p></div>
     </div></div></section>
 
-  <section class="ideas"><div class="wrap"><h2 class="big rv">Zehn Ideen. <br>Fang irgendwo an.</h2><p class="lead rv">Der Code gehört in eine neue Automatisierung in Home Assistant: drei Punkte, In YAML bearbeiten, einfügen.</p><div class="grid" id="grid"></div></div></section>
+  <section class="ideas"><div class="wrap"><h2 class="big rv">Zehn Ideen. <br>Fang irgendwo an.</h2><p class="lead rv">Der Code gehört in eine neue Automatisierung in Home Assistant: drei Punkte, In YAML bearbeiten, einfügen. Alle zehn stehen auch auf <a href="https://github.com/master-nissi/wichtel/blob/main/js/projects.js" target="_blank" rel="noopener">GitHub</a>.</p><div class="grid" id="grid"></div></div></section>
 </main>
 
 <footer><div class="wrap"><p>Ein Wichtelgeschenk. Frohe Weihnachten.</p><p><a href="https://github.com/master-nissi/wichtel" target="_blank" rel="noopener">Quellcode auf GitHub</a></p></div></footer>
