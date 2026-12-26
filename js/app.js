@@ -1,5 +1,5 @@
 import { THEMES, load, values, draw } from './engine.js';
-import { PROJECTS, BASE } from './projects.js';
+import { PROJECTS, RFID, BASE, READER } from './projects.js?v=4';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -35,7 +35,7 @@ addEventListener('resize', fit);
 /* ---------- Reiter ---------- */
 function route(first) {
   const id = location.hash.slice(1) || 'display';
-  const el = document.getElementById(id), v = id === 'projekte' ? 'projekte' : 'display';
+  const el = document.getElementById(id), v = id === 'projekte' || el?.closest('#v-projekte') ? 'projekte' : 'display';
   $$('[data-view]').forEach(m => m.hidden = m.dataset.view !== v);
   $$('.tabs a').forEach(a => a.dataset.tab === v ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   $('.tabs').classList.toggle('two', v === 'projekte');
@@ -129,6 +129,7 @@ cfg.addEventListener('input', e => {
 });
 code('secrets', 'wifi_ssid: "Name deines WLANs"\nwifi_password: "Passwort deines WLANs"\n');
 code('pir', BASE.replace('@@KEY', keys.b).replace('@@OTA', keys.bo), 'wichtel-bewegung.yaml');
+code('rfid', READER);
 
 /* ---------- Schritte ---------- */
 const done = new Set(mem.get('done') || []), steps = $$('#steps>li');
@@ -165,12 +166,14 @@ play(S.play); fillEnts(); pick(mem.get('theme') ?? 0, true);
 
 /* ---------- Projekte ---------- */
 const svg = p => `<svg viewBox="0 0 24 24" aria-hidden="true">${p.i}</svg>`;
-$('#grid').innerHTML = PROJECTS.map((p, i) => `<button type="button" class="card rv" data-i="${i}"><span class="ico">${svg(p)}</span><h3>${p.t}</h3><p>${p.s}</p><small>${p.d} · ${p.n}</small><span class="go">Code ansehen</span></button>`).join('');
+const ALL = [...PROJECTS, ...RFID];
+const cards = (list, from) => list.map((p, i) => `<button type="button" class="card rv" data-i="${from + i}"><span class="ico">${svg(p)}</span><h3>${p.t}</h3><p>${p.s}</p><small>${p.d} · ${p.n}</small><span class="go">Code ansehen</span></button>`).join('');
+$('#grid').innerHTML = cards(PROJECTS, 0); $('#grid2').innerHTML = cards(RFID, PROJECTS.length);
 $$('.card').forEach(c => { io.observe(c); c.addEventListener('transitionend', e => { if (e.propertyName === 'transform' && c.classList.contains('in')) c.classList.remove('rv'); }); });
 const dlg = $('#dlg');
-$('#grid').addEventListener('click', e => {
+$('#v-projekte').addEventListener('click', e => {
   const c = e.target.closest('.card'); if (!c) return;
-  const p = PROJECTS[c.dataset.i];
+  const p = ALL[c.dataset.i];
   $('#di').innerHTML = svg(p); $('#dt').textContent = p.t; $('#dm').textContent = `${p.d} · Dazu brauchst du: ${p.n}`; $('#dp').textContent = p.p;
   $('#dh').textContent = p.kind ? 'Kommt in die ESPHome-Datei von Wichtel Bewegung.' : 'Kommt in eine neue Automatisierung in Home Assistant.';
   code('proj', p.c.replaceAll('@@DEV', prefix())); dlg.showModal(); dlg.scrollTop = 0;

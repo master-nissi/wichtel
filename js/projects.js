@@ -273,3 +273,287 @@ actions:
 mode: single
 max_exceeded: silent`) },
 ];
+
+/* ---------- RFID-Leser RC522, hängt mit am ESP32 vom Bewegungsmelder ---------- */
+export const READER = `spi:
+  clk_pin: GPIO18
+  mosi_pin: GPIO23
+  miso_pin: GPIO19
+
+rc522_spi:
+  cs_pin: GPIO21
+  reset_pin: GPIO22
+  update_interval: 500ms
+  on_tag:
+    then:
+      - homeassistant.tag_scanned: !lambda "return x;"
+  on_tag_removed:
+    then:
+      - homeassistant.event:
+          event: esphome.wichtel_chip_weg
+          data:
+            tag_id: !lambda "return x;"
+`;
+
+const DA = `  - trigger: tag
+    tag_id: DEINE-CHIP-ID`, WEG = `  - trigger: event
+    event_type: esphome.wichtel_chip_weg
+    event_data:
+      tag_id: DEINE-CHIP-ID`;
+const chip = s => auto(s).replaceAll('@DA', DA).replaceAll('@WEG', WEG);
+export const RFID = [
+  { t: 'Theme per Chip', s: 'Chip dranhalten, und das Display zeigt das nächste Gesicht.', d: 'Leicht', n: 'Display', i: '<rect x="3" y="5" width="12" height="9" rx="2"/><path d="M18 9a5 5 0 0 1-5 9.500H9M11.500 16 9 18.500l2.500 2.500"/>',
+    p: 'Der beste erste Test, denn du siehst sofort, ob alles läuft. Nach dem zehnten Theme geht es wieder von vorn los.',
+    c: chip(`alias: Theme per Chip
+triggers:
+@DA
+actions:
+  - action: select.select_next
+    target:
+      entity_id: select.wichtel_solar_theme
+    data:
+      cycle: true`) },
+  { t: 'Musikkiste', s: 'Figur drauf, Musik an. Figur runter, Musik aus.', d: 'Mittel', n: 'Smarter Lautsprecher', i: '<path d="M9 18V6l10-2v12"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="16.500" cy="16" r="2.500"/>',
+    p: 'Kleb den Chip unter eine Figur und versteck den Leser in einer Kiste aus dem 3D-Drucker. Trag bei media_content_id die Adresse deines Radiosenders oder Musikstücks ein. Mit weiteren Chips bekommt jede Figur ihre eigene Musik.',
+    c: chip(`alias: Musikkiste
+triggers:
+@DA
+    id: drauf
+@WEG
+    id: runter
+actions:
+  - if:
+      - condition: trigger
+        id: drauf
+    then:
+      - action: media_player.play_media
+        target:
+          entity_id: media_player.wohnzimmer
+        data:
+          media_content_type: music
+          media_content_id: https://adresse-deines-senders/stream.mp3
+    else:
+      - action: media_player.media_stop
+        target:
+          entity_id: media_player.wohnzimmer
+mode: queued`) },
+  { t: 'Alles aus', s: 'Ein Tipp beim Rausgehen, und im ganzen Haus geht das Licht aus.', d: 'Leicht', n: 'Smarte Lampen', i: '<path d="M12 3v8M6.500 6.500a8 8 0 1 0 11 0"/>',
+    p: 'Häng den Leser neben die Haustür und den Chip an den Schlüsselbund. Weitere Geräte, etwa Steckdosen, schreibst du einfach als eigene Aktion darunter.',
+    c: chip(`alias: Alles aus
+triggers:
+@DA
+actions:
+  - action: light.turn_off
+    target:
+      entity_id: all
+    data:
+      transition: 2`) },
+  { t: 'Waschen mit Sonne', s: 'Wäsche rein, Chip dran. Dein Handy sagt, wann genug Sonne da ist.', d: 'Mittel', n: 'Home Assistant App', i: '<rect x="4" y="3" width="16" height="18" rx="2.500"/><circle cx="12" cy="13.500" r="4.500"/><path d="M7.500 6.500h.01M10.500 6.500h.01"/>',
+    p: 'Home Assistant wartet bis zu acht Stunden, bis zwei Minuten lang mehr als 2 Kilowatt ins Netz gehen. Kommt keine Sonne, sagt es dir das auch. Die Maschine startest du selbst.',
+    c: chip(`alias: Waschen mit Sonne
+triggers:
+@DA
+actions:
+  - action: notify.mobile_app_dein_handy
+    data:
+      message: Alles klar, ich warte auf die Sonne.
+  - variables:
+      ende: "{{ (now() + timedelta(hours=8)).isoformat() }}"
+      sonne: 0
+  - repeat:
+      sequence:
+        - delay: "00:01:00"
+        - variables:
+            sonne: >
+              {{ sonne + 1 if states('sensor.@@DEVexport_power') | float(0) > 2000
+                 else 0 }}
+      until:
+        - condition: template
+          value_template: "{{ sonne >= 2 or now() > as_datetime(ende) }}"
+  - action: notify.mobile_app_dein_handy
+    data:
+      title: Wäsche
+      message: >
+        {{ 'Jetzt ist genug Sonne da. Start drücken!' if sonne >= 2
+           else 'Heute reicht die Sonne nicht mehr.' }}
+mode: single`) },
+  { t: 'Zähneputz-Timer', s: 'Chip dran, drei Minuten putzen. Die LED am Display zeigt, wann Schluss ist.', d: 'Leicht', n: 'Display', i: '<circle cx="12" cy="13" r="8"/><path d="M12 8.500V13l3 2M9.500 2h5"/>',
+    p: 'Erst rot, in der letzten Minute orange, am Ende eine halbe Minute grün. Mit anderen Zeiten klappt das auch für Tee und Eier.',
+    c: chip(`alias: Zähneputz-Timer
+triggers:
+@DA
+actions:
+  - action: light.turn_on
+    target:
+      entity_id: light.wichtel_solar_led
+    data:
+      rgb_color: [255, 0, 0]
+  - delay: "00:02:00"
+  - action: light.turn_on
+    target:
+      entity_id: light.wichtel_solar_led
+    data:
+      rgb_color: [255, 120, 0]
+  - delay: "00:01:00"
+  - action: light.turn_on
+    target:
+      entity_id: light.wichtel_solar_led
+    data:
+      rgb_color: [0, 255, 0]
+  - delay: "00:00:30"
+  - action: light.turn_off
+    target:
+      entity_id: light.wichtel_solar_led
+mode: restart`) },
+  { t: 'Schreibtisch-Modus', s: 'Chip auf den Leser legen, Licht an. Mitnehmen, Feierabend.', d: 'Leicht', n: 'Smarte Lampe', i: '<path d="M3 13h18M5 13v7M19 13v7M8 13V9M5.500 9h5L9.500 5h-3zM14 13v-3h4v3"/>',
+    p: 'Der Leser klebt unter einer dünnen Tischplatte aus Holz oder Kunststoff, Metall schirmt ihn ab. Die drei Sekunden Wartezeit fangen kurze Aussetzer beim Lesen ab.',
+    c: chip(`alias: Schreibtisch-Modus
+triggers:
+@DA
+    id: da
+@WEG
+    id: weg
+actions:
+  - if:
+      - condition: trigger
+        id: da
+    then:
+      - action: light.turn_on
+        target:
+          entity_id: light.schreibtisch
+        data:
+          brightness_pct: 100
+          color_temp_kelvin: 5000
+    else:
+      - delay: "00:00:03"
+      - action: light.turn_off
+        target:
+          entity_id: light.schreibtisch
+mode: restart`) },
+  { t: 'Kaffeekasse', s: 'Jede Tasse ein Tipp. Am Monatsersten kommt die Abrechnung.', d: 'Mittel', n: 'Zähler-Helfer, Home Assistant App', i: '<path d="M4 9h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5zM16 10.500h2a2.500 2.500 0 0 1 0 5h-2"/><path d="M8 5.500h4M10 3.500v4"/>',
+    p: 'Leg vorher unter Einstellungen, Geräte & Dienste, Helfer einen Zähler mit dem Namen Kaffee an. Der Preis pro Tasse steht in der Nachricht, hier 30 Cent.',
+    c: chip(`alias: Kaffeekasse
+triggers:
+@DA
+    id: tasse
+  - trigger: time
+    at: "08:00:00"
+    id: morgens
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: tasse
+        sequence:
+          - action: counter.increment
+            target:
+              entity_id: counter.kaffee
+      - conditions:
+          - condition: trigger
+            id: morgens
+          - condition: template
+            value_template: "{{ now().day == 1 }}"
+        sequence:
+          - action: notify.mobile_app_dein_handy
+            data:
+              title: Kaffeekasse
+              message: >
+                {% set n = states('counter.kaffee') | int(0) %}
+                {{ n }} Tassen, macht {{ '%.2f' | format(n * 0.30) }} Euro.
+          - action: counter.reset
+            target:
+              entity_id: counter.kaffee
+mode: queued`) },
+  { t: 'Blumen gegossen', s: 'Nach dem Gießen kurz antippen. Vergisst du es, meldet sich dein Handy.', d: 'Mittel', n: 'Datums-Helfer, Home Assistant App', i: '<path d="M12 21v-9M12 14c-4 0-6-2-6-6 4 0 6 2 6 6zM12 12c0-4 2-6 6-6 0 4-2 6-6 6zM8 21h8"/>',
+    p: 'Leg vorher unter Einstellungen, Geräte & Dienste, Helfer ein Datum mit dem Namen Gegossen an. Nach sieben Tagen ohne Chip kommt jeden Abend eine Erinnerung. Geht genauso für Katzenklo und Müll.',
+    c: chip(`alias: Blumen gegossen
+triggers:
+@DA
+    id: gegossen
+  - trigger: time
+    at: "18:00:00"
+    id: abends
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: gegossen
+        sequence:
+          - action: input_datetime.set_datetime
+            target:
+              entity_id: input_datetime.gegossen
+            data:
+              date: "{{ now().date() }}"
+      - conditions:
+          - condition: trigger
+            id: abends
+          - condition: template
+            value_template: >
+              {{ now() - as_datetime(states('input_datetime.gegossen'),
+                 now()).replace(tzinfo=now().tzinfo) > timedelta(days=7) }}
+        sequence:
+          - action: notify.mobile_app_dein_handy
+            data:
+              title: Durst
+              message: Die Blumen warten seit einer Woche auf Wasser.
+mode: queued`) },
+  { t: 'Wache scharf', s: 'Der Chip schaltet scharf, der Bewegungsmelder passt auf.', d: 'Mittel', n: 'Schalter-Helfer, Home Assistant App', i: '<path d="M12 3l7.500 3v5.500c0 4.500-3 8-7.500 9.500-4.500-1.500-7.500-5-7.500-9.500V6z"/><path d="m8.500 12 2.500 2.500 4.500-5"/>',
+    p: 'Leg vorher unter Einstellungen, Geräte & Dienste, Helfer einen Schalter mit dem Namen Wache an. Nach dem Antippen hast du eine Minute, um rauszukommen. Zum Entschärfen tippst du wieder an, eine Meldung bekommst du beim Reinkommen trotzdem. Als Einbruchschutz reicht das nicht.',
+    c: chip(`alias: Wache scharf
+triggers:
+@DA
+    id: chip
+  - trigger: state
+    entity_id: @M
+    to: "on"
+    id: bewegung
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: chip
+        sequence:
+          - action: input_boolean.toggle
+            target:
+              entity_id: input_boolean.wache
+      - conditions:
+          - condition: trigger
+            id: bewegung
+          - condition: state
+            entity_id: input_boolean.wache
+            state: "on"
+            for: "00:01:00"
+        sequence:
+          - action: notify.mobile_app_dein_handy
+            data:
+              title: Wache
+              message: "Bewegung um {{ now().strftime('%H:%M') }} Uhr."
+mode: queued`) },
+  { t: 'Schatzsuche', s: 'Versteck den Chip. Wer ihn findet und zurückbringt, bekommt seine Zeit.', d: 'Mittel', n: 'Display, Home Assistant App', i: '<path d="M3 6.500 9 4l6 2.500L21 4v13.500L15 20l-6-2.500L3 20zM9 4v5M15 15v5"/><path d="m10.500 11 3 3M13.500 11l-3 3"/>',
+    p: 'Chip auflegen und wieder wegnehmen startet die Uhr. Liegt er danach wieder auf dem Leser, springt der Wichtel aufs Display und die Zeit kommt aufs Handy. Nach einer Stunde ist Schluss.',
+    c: chip(`alias: Schatzsuche
+triggers:
+@WEG
+actions:
+  - variables:
+      start: "{{ now().timestamp() }}"
+  - delay: "00:00:05"
+  - wait_for_trigger:
+      - trigger: tag
+        tag_id: DEINE-CHIP-ID
+    timeout: "01:00:00"
+    continue_on_timeout: false
+  - action: select.select_option
+    target:
+      entity_id: select.wichtel_solar_theme
+    data:
+      option: Wichtel
+  - action: notify.mobile_app_dein_handy
+    data:
+      title: Schatz gefunden
+      message: >
+        {% set s = (now().timestamp() - start) | int %}
+        Geschafft in {{ s // 60 }} Minuten und {{ s % 60 }} Sekunden.
+mode: single
+max_exceeded: silent`) },
+];
