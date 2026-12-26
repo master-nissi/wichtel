@@ -55,6 +55,13 @@ a{color:var(--link)}
 .hero .btn{margin-top:22px;position:relative;z-index:1;transition:opacity .3s,transform .3s}
 .opened .hero .a{opacity:0;transform:translateY(-24px)}
 .opened .hero .b{opacity:1;transform:none}
+.hero h1 .ben{position:absolute;left:0;right:0;top:0;z-index:2;display:none;justify-content:center;font-size:min(34vw,32vh,280px);line-height:.9;color:#ffd60a;pointer-events:none}
+.opened .hero .ben{display:flex}
+.ben i{font-style:normal;opacity:0;animation:ben 2.9s both}
+.ben i:nth-child(1){--r:-50deg;--x:.9em;animation-delay:.3s}.ben i:nth-child(2){--r:35deg;--x:.3em;animation-delay:.4s}.ben i:nth-child(3){--r:-30deg;--x:-.3em;animation-delay:.5s}.ben i:nth-child(4){--r:60deg;--x:-.8em;animation-delay:.6s}
+@keyframes ben{0%{opacity:0;transform:translate(var(--x),46vh) rotate(var(--r)) scale(.1);animation-timing-function:cubic-bezier(.2,.8,.3,1)}8%{opacity:1}20%{transform:translateY(-.14em) rotate(calc(var(--r)*-.12)) scale(1.1);animation-timing-function:ease-in-out}28%{transform:translateY(.03em) scale(.97);animation-timing-function:ease-in-out}34%,84%{opacity:1;transform:none;animation-timing-function:cubic-bezier(.5,0,.9,.4)}100%{opacity:0;transform:translateY(-.25em) scale(1.25)}}
+@keyframes benstill{0%,85%{opacity:1}100%{opacity:0}}
+.opened .hero h1 .b{transition-delay:3s}.opened .hero p.b{transition-delay:3.4s}
 .opened .hero .btn{opacity:0;pointer-events:none;visibility:hidden}
 .opened .hero p{top:auto;margin-top:-22px}
 .left,.right{opacity:0;top:50%;width:min(400px,38vw)}
@@ -195,5 +202,5 @@ footer{background:#101012;color:var(--mut);font-size:14px;padding:32px 0 calc(32
 @media(max-width:560px){.brand{display:none}.bar-in{grid-template-columns:auto 1fr}.devsw button[aria-pressed=true]{display:none}.barend{gap:6px}}
 @media(max-width:420px){.btn.small{padding:0 12px}.brand{font-size:17px}.tabs a{width:74px;font-size:13px}.seg span{font-size:14px}}
 @media(prefers-reduced-motion:reduce){
-  html{overflow-x:clip;scroll-behavior:auto}*,*::before{animation:none!important;transition:none!important}.js .rv{opacity:1;transform:none}.hot #waves path{opacity:.6;transform:translate(400px,228px)}
+  html{overflow-x:clip;scroll-behavior:auto}*,*::before{animation:none!important;transition:none!important}.js .rv{opacity:1;transform:none}.opened .hero .ben i{animation:benstill 2.8s both!important}.opened .hero h1 .b,.opened .hero p.b{transition:opacity .3s 2.8s!important}.hot #waves path{opacity:.6;transform:translate(400px,228px)}
 }
