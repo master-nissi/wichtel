@@ -1,0 +1,656 @@
+# Wichtel Solar-Display für das Cheap Yellow Display (ESP32-2432S028R)
+# Anleitung und Konfigurator: https://wichtel.jankia.de
+#
+# Diese Datei wird über "packages:" eingebunden. Eigene Werte gehören in die
+# substitutions der eigenen Gerätedatei, sie überschreiben die Vorgaben hier.
+
+substitutions:
+  # ESP32-2432S028       eine USB-Buchse (Micro-USB)
+  # ESP32-2432S028-7789  zwei USB-Buchsen (Micro-USB und USB-C)
+  # ESP32-2432S028-9342  zwei USB-Buchsen, seltenere Variante, rotation "0"
+  cyd_model: ESP32-2432S028
+  rotation: "90"
+  theme: Fluss
+  peak: "14725"            # Anlagengröße in Watt (31 x 475 W)
+  sensor_pv: sensor.nicht_belegt
+  sensor_netz: sensor.nicht_belegt
+  sensor_haus: sensor.nicht_belegt
+  sensor_akku: sensor.nicht_belegt
+  sensor_akku_leistung: sensor.nicht_belegt
+  sensor_ertrag: sensor.nicht_belegt
+  faktor: "1"              # 1000, wenn die Sensoren kW statt W liefern
+  netz_vorzeichen: "1"     # 1: positiv = Bezug, -1: positiv = Einspeisung
+  akku_vorzeichen: "1"     # 1: positiv = lädt, -1: positiv = entlädt
+
+esp32:
+  board: esp32dev
+  framework:
+    type: esp-idf
+
+logger:
+  level: INFO
+
+time:
+  - platform: homeassistant
+    id: ha_time
+
+globals:
+  - id: g_t
+    type: float
+    initial_value: "0"
+  - id: g_toast
+    type: float
+    initial_value: "-10"
+  - id: g_hist
+    type: float[48]
+  - id: g_day
+    type: int
+    initial_value: "-1"
+
+output:
+  - platform: ledc
+    id: out_backlight
+    pin: GPIO21
+  - platform: ledc
+    id: out_red
+    pin: GPIO4
+    inverted: true
+  - platform: ledc
+    id: out_green
+    pin: GPIO16
+    inverted: true
+  - platform: ledc
+    id: out_blue
+    pin: GPIO17
+    inverted: true
+
+light:
+  - platform: monochromatic
+    id: backlight
+    name: Display
+    output: out_backlight
+    restore_mode: ALWAYS_ON
+  - platform: rgb
+    id: led
+    name: LED
+    red: out_red
+    green: out_green
+    blue: out_blue
+    restore_mode: ALWAYS_OFF
+
+switch:
+  - platform: template
+    id: demo
+    name: Demo
+    icon: mdi:play-circle
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+
+select:
+  - platform: template
+    id: theme_sel
+    name: Theme
+    icon: mdi:palette
+    optimistic: true
+    restore_value: true
+    initial_option: ${theme}
+    options:
+      - Fluss
+      - Ringe
+      - Horizont
+      - Zahl
+      - Tacho
+      - Kurve
+      - Akku
+      - Pixel
+      - Terminal
+      - Wichtel
+
+sensor:
+  - platform: homeassistant
+    id: s_pv
+    entity_id: ${sensor_pv}
+    filters:
+      - multiply: ${faktor}
+  - platform: homeassistant
+    id: s_netz
+    entity_id: ${sensor_netz}
+    filters:
+      - multiply: ${faktor}
+      - multiply: ${netz_vorzeichen}
+  - platform: homeassistant
+    id: s_haus
+    entity_id: ${sensor_haus}
+    filters:
+      - multiply: ${faktor}
+  - platform: homeassistant
+    id: s_akku
+    entity_id: ${sensor_akku}
+  - platform: homeassistant
+    id: s_akku_leistung
+    entity_id: ${sensor_akku_leistung}
+    filters:
+      - multiply: ${faktor}
+      - multiply: ${akku_vorzeichen}
+  - platform: homeassistant
+    id: s_ertrag
+    entity_id: ${sensor_ertrag}
+  - platform: homeassistant
+    id: s_elev
+    entity_id: sun.sun
+    attribute: elevation
+  - platform: homeassistant
+    id: s_azi
+    entity_id: sun.sun
+    attribute: azimuth
+
+spi:
+  - id: spi_tft
+    clk_pin: GPIO14
+    mosi_pin: GPIO13
+    miso_pin:
+      number: GPIO12
+      ignore_strapping_warning: true
+  - id: spi_touch
+    clk_pin: GPIO25
+    mosi_pin: GPIO32
+    miso_pin: GPIO39
+
+touchscreen:
+  - platform: xpt2046
+    id: touch
+    display: tft
+    spi_id: spi_touch
+    cs_pin: GPIO33
+    interrupt_pin: GPIO36
+    calibration:
+      x_min: 280
+      x_max: 3860
+      y_min: 340
+      y_max: 3860
+    on_touch:
+      then:
+        - select.next:
+            id: theme_sel
+            cycle: true
+        - lambda: id(g_toast) = millis() / 1000.0f;
+
+interval:
+  # Zeit pro Bild einfrieren: Das Bild wird in mehreren Streifen gezeichnet.
+  - interval: 200ms
+    then:
+      - lambda: |-
+          id(g_t) = millis() / 1000.0f;
+          id(tft).update();
+  - interval: 60s
+    then:
+      - lambda: |-
+          auto now = id(ha_time).now();
+          if (!now.is_valid() || !id(s_pv).has_state()) return;
+          if (now.day_of_year != id(g_day)) {
+            for (int i = 0; i < 48; i++) id(g_hist)[i] = 0;
+            id(g_day) = now.day_of_year;
+          }
+          int i = now.hour * 2 + now.minute / 30;
+          float alt = id(g_hist)[i];
+          float neu = id(s_pv).state;
+          id(g_hist)[i] = alt == 0 ? neu : alt * 0.9f + neu * 0.1f;
+
+font:
+  - file: "gfonts://Inter@500"
+    id: f_s
+    size: 15
+    glyphs: &glyphs " !%&()+,-./0123456789:?ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzÄÖÜäöüß·"
+  - file: "gfonts://Inter@600"
+    id: f_m
+    size: 21
+    glyphs: *glyphs
+  - file: "gfonts://Inter@700"
+    id: f_l
+    size: 38
+    glyphs: *glyphs
+  - file: "gfonts://Inter@700"
+    id: f_xl
+    size: 96
+    glyphs: "0123456789,"
+  - file: "gfonts://Press+Start+2P"
+    id: f_px
+    size: 12
+    glyphs: *glyphs
+  - file: "gfonts://VT323"
+    id: f_term
+    size: 24
+    glyphs: " !#%&()*+,-./0123456789:<>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]_abcdefghijklmnopqrstuvwxyz~"
+
+display:
+  - platform: mipi_spi
+    id: tft
+    model: ${cyd_model}
+    spi_id: spi_tft
+    rotation: ${rotation}
+    buffer_size: 25%
+    update_interval: never
+    lambda: |-
+      // ---------- Zeichenhelfer ----------
+      const float t = id(g_t);
+      const float peak = ${peak};
+      float *hist = id(g_hist);
+      auto fill = [&](Color c) { it.fill(c); };
+      auto rect = [&](float x, float y, float w, float h, Color c) { it.filled_rectangle(x, y, w, h, c); };
+      auto circ = [&](float x, float y, float r, Color c) { it.filled_circle(x, y, r, c); };
+      auto tri = [&](float a, float b, float c, float d, float e, float f, Color k) { it.filled_triangle(a, b, c, d, e, f, k); };
+      auto line = [&](float a, float b, float c, float d, Color k) { it.line(a, b, c, d, k); };
+      auto quad = [&](float a, float b, float c, float d, float e, float f, float g, float h, Color k) {
+        it.filled_triangle(a, b, c, d, e, f, k);
+        it.filled_triangle(a, b, e, f, g, h, k);
+      };
+      auto thick = [&](float a, float b, float c, float d, float w, Color k) {
+        float l = sqrtf((c - a) * (c - a) + (d - b) * (d - b));
+        if (l < 0.5f) return;
+        float nx = -(d - b) / l * w / 2, ny = (c - a) / l * w / 2;
+        quad(a + nx, b + ny, c + nx, d + ny, c - nx, d - ny, a - nx, b - ny, k);
+      };
+      auto arc = [&](float cx, float cy, float r1, float r2, float a0, float a1, Color k) {
+        int n = (int) ceilf((a1 - a0) / 7.5f);
+        for (int i = 0; i < n; i++) {
+          float p = (a0 + (a1 - a0) * i / n) * 0.0174533f, q = (a0 + (a1 - a0) * (i + 1) / n) * 0.0174533f;
+          quad(roundf(cx + r1 * cosf(p)), roundf(cy + r1 * sinf(p)), roundf(cx + r2 * cosf(p)), roundf(cy + r2 * sinf(p)),
+               roundf(cx + r2 * cosf(q)), roundf(cy + r2 * sinf(q)), roundf(cx + r1 * cosf(q)), roundf(cy + r1 * sinf(q)), k);
+        }
+      };
+      auto pill = [&](float x, float y, float w, float h, float r, Color k) {
+        if (w < 1 || h < 1) return;
+        r = fminf(r, fminf(w, h) / 2);
+        it.filled_rectangle(x + r, y, w - 2 * r, h, k);
+        it.filled_rectangle(x, y + r, w, h - 2 * r, k);
+        it.filled_circle(x + r, y + r, r, k);
+        it.filled_circle(x + w - r - 1, y + r, r, k);
+        it.filled_circle(x + r, y + h - r - 1, r, k);
+        it.filled_circle(x + w - r - 1, y + h - r - 1, r, k);
+      };
+      auto txt = [&](float x, float y, esphome::font::Font *f, Color k, int al, std::string s) {
+        TextAlign ta = al == 0 ? TextAlign::CENTER_LEFT : al == 1 ? TextAlign::CENTER : TextAlign::CENTER_RIGHT;
+        it.print(x, y, f, k, ta, s.c_str());
+      };
+      auto clamp01 = [](float v) { return fmaxf(0.0f, fminf(1.0f, v)); };
+      auto mix = [&](Color a, Color b, float v) {
+        v = clamp01(v);
+        return Color((uint8_t) (a.r + (b.r - a.r) * v), (uint8_t) (a.g + (b.g - a.g) * v), (uint8_t) (a.b + (b.b - a.b) * v));
+      };
+      auto rnd = [](int i) { uint32_t x = (uint32_t) i * 2654435761u; x ^= x >> 15; return (x % 1000u) / 1000.0f; };
+      auto num = [](float v, int d) {
+        char b[16];
+        snprintf(b, sizeof(b), "%.*f", d, v);
+        for (char *p = b; *p; p++) if (*p == '.') *p = ',';
+        return std::string(b);
+      };
+      auto watt = [&](float v) {
+        v = fabsf(v);
+        return v < 995 ? num(roundf(v / 10) * 10, 0) + " W" : num(v / 1000, 1) + " kW";
+      };
+      auto bar = [](float v, int n) {
+        std::string s;
+        for (int i = 0; i < n; i++) s += i < v * n ? "#" : "-";
+        return s;
+      };
+      auto sprite = [&](float x, float y, int px, int w, const char *s, Color k) {
+        for (int i = 0; s[i]; i++)
+          if (s[i] == '#') it.filled_rectangle((int) x + i % w * px, (int) y + i / w * px, px, px, k);
+      };
+      auto flow = [&](float a, float b, float c, float d, float p, Color k) {
+        it.line(a, b, c, d, Color(0x3A3A3C));
+        if (p < 20) return;
+        for (int i = 0; i < 3; i++) {
+          float q = fmodf(t * (0.25f + p / peak * 0.8f) + i / 3.0f, 1.0f);
+          it.filled_circle(a + (c - a) * q, b + (d - b) * q, 4, k);
+        }
+      };
+
+      // ---------- Werte ----------
+      float pv = id(s_pv).state, grid = id(s_netz).state, load = id(s_haus).state;
+      float soc = id(s_akku).state, batt = id(s_akku_leistung).state, kwh = id(s_ertrag).state;
+      float elev = id(s_elev).state, sunx = (id(s_azi).state - 90.0f) / 180.0f;
+      auto now = id(ha_time).now();
+      float h = now.is_valid() ? now.hour + now.minute / 60.0f : 12.0f;
+      float demo_hist[48];
+      if (id(demo).state) {
+        h = fmodf(t / 2.5f + 8.0f, 24.0f);
+        elev = 55.0f * sinf((h - 6.0f) / 14.0f * 3.14159f);
+        if (h < 6 || h > 20) elev = -12;
+        sunx = (h - 6.0f) / 14.0f;
+        pv = elev > 0 ? peak * 0.85f * powf(elev / 55.0f, 1.3f) : 0;
+        load = 450 + 300 * sinf(h * 1.7f) + (h > 17 && h < 22 ? 1500 : 0);
+        soc = clamp01((h - 8.0f) / 6.0f) * 90 + 8;
+        if (h > 17) soc = 98 - (h - 17) * 8;
+        if (h < 8) soc = 42 - h * 4;
+        float rest = pv - load;
+        batt = rest > 0 ? (soc < 95 ? rest * 0.7f : 0) : rest * 0.9f;
+        grid = load + batt - pv;
+        kwh = peak / 1000 * 4 * clamp01((h - 6.0f) / 14.0f);
+        for (int i = 0; i < 48; i++) {
+          float e = i > 12 && i < 40 ? sinf((i - 12) / 28.0f * 3.14159f) : 0;
+          demo_hist[i] = i <= h * 2 ? peak * 0.85f * powf(e, 1.3f) : 0;
+        }
+        hist = demo_hist;
+      } else if (std::isnan(pv)) {
+        fill(Color(0x000000));
+        circ(160, 84, 20 + 3 * sinf(t * 2), Color(0xFFD60A));
+        txt(160, 146, id(f_m), Color(0xFFFFFF), 1, "Warte auf Solardaten");
+        txt(160, 176, id(f_s), Color(0x8E8E93), 1, "Zum Testen: Schalter Demo");
+        return;
+      }
+      if (std::isnan(grid)) grid = 0;
+      if (std::isnan(batt)) batt = 0;
+      if (std::isnan(load)) load = fmaxf(0, pv + grid - batt);
+      if (std::isnan(elev)) elev = 40.0f * sinf((h - 6.0f) / 12.0f * 3.14159f);
+      if (std::isnan(sunx)) sunx = (h - 6.0f) / 12.0f;
+      const bool hasbatt = !std::isnan(soc);
+      const bool haskwh = !std::isnan(kwh);
+      const float imp = fmaxf(grid, 0), exp = fmaxf(-grid, 0);
+      const float autark = load > 1 ? clamp01(1 - imp / load) : 1;
+      const float eigen = pv > 1 ? clamp01(1 - exp / pv) : 0;
+      const int theme = id(theme_sel).active_index().value_or(0);
+
+      // ---------- Themes ----------
+      // Die Webseite führt genau diesen Abschnitt als Vorschau aus.
+      //@@THEMES
+      if (theme == 0) {  // Fluss
+        fill(Color(0x000000));
+        flow(160, 84, 160, 160, batt, Color(0xFFD60A));
+        flow(188, 68, 238, 102, fminf(pv, load), Color(0xFFD60A));
+        flow(132, 68, 82, 102, exp, Color(0xFFD60A));
+        flow(88, 122, 232, 122, imp, Color(0xFF453A));
+        flow(188, 178, 238, 142, -batt, Color(0x30D158));
+        arc(160, 46, 34, 38, 0, 360, Color(0xFFD60A));
+        arc(50, 122, 34, 38, 0, 360, imp > 20 ? Color(0xFF453A) : Color(0xBF5AF2));
+        arc(270, 122, 34, 38, 0, 360, Color(0x64D2FF));
+        txt(160, 36, id(f_s), Color(0x98989D), 1, "Solar");
+        txt(160, 55, id(f_s), Color(0xFFFFFF), 1, watt(pv));
+        txt(50, 112, id(f_s), Color(0x98989D), 1, "Netz");
+        txt(50, 131, id(f_s), Color(0xFFFFFF), 1, watt(grid));
+        txt(270, 112, id(f_s), Color(0x98989D), 1, "Haus");
+        txt(270, 131, id(f_s), Color(0xFFFFFF), 1, watt(load));
+        if (hasbatt) {
+          arc(160, 198, 34, 38, 0, 360, Color(0x1F3D27));
+          arc(160, 198, 34, 38, -90, -90 + 3.6f * soc, Color(0x30D158));
+          txt(160, 188, id(f_s), Color(0x98989D), 1, "Akku");
+          txt(160, 207, id(f_s), Color(0xFFFFFF), 1, num(soc, 0) + " %");
+        } else {
+          arc(160, 198, 34, 38, 0, 360, Color(0x3A3A3C));
+          txt(160, 188, id(f_s), Color(0x98989D), 1, "Autark");
+          txt(160, 207, id(f_s), Color(0xFFFFFF), 1, num(autark * 100, 0) + " %");
+        }
+        if (haskwh) {
+          txt(10, 218, id(f_s), Color(0x98989D), 0, "Heute");
+          txt(310, 218, id(f_s), Color(0xFFD60A), 2, num(kwh, 1) + " kWh");
+        }
+      }
+      if (theme == 1) {  // Ringe
+        fill(Color(0x000000));
+        float third = hasbatt ? soc / 100.0f : clamp01(pv / peak);
+        arc(112, 120, 84, 104, 0, 360, Color(0x0E2E17));
+        arc(112, 120, 61, 81, 0, 360, Color(0x332B02));
+        arc(112, 120, 38, 58, 0, 360, Color(0x0F2A33));
+        for (int i = 0; i < 3; i++) {
+          float r = 94 - i * 23.0f;
+          float v = i == 0 ? autark : (i == 1 ? eigen : third);
+          Color c = i == 0 ? Color(0x30D158) : (i == 1 ? Color(0xFFD60A) : Color(0x64D2FF));
+          float a = -90 + 360 * fmaxf(v, 0.003f);
+          arc(112, 120, r - 10, r + 10, -90, a, c);
+          circ(112, 120 - r, 9, c);
+          circ(112 + r * cosf(a * 0.0174533f), 120 + r * sinf(a * 0.0174533f), 9, c);
+        }
+        txt(230, 34, id(f_s), Color(0x98989D), 0, "Autarkie");
+        txt(230, 56, id(f_m), Color(0x30D158), 0, num(autark * 100, 0) + " %");
+        txt(230, 100, id(f_s), Color(0x98989D), 0, "Selbst");
+        txt(230, 122, id(f_m), Color(0xFFD60A), 0, num(eigen * 100, 0) + " %");
+        txt(230, 166, id(f_s), Color(0x98989D), 0, hasbatt ? "Akku" : "Leistung");
+        txt(230, 188, id(f_m), Color(0x64D2FF), 0, num(third * 100, 0) + " %");
+      }
+      if (theme == 2) {  // Horizont
+        float day = clamp01((elev + 6) / 26.0f);
+        float glow = clamp01(1 - fabsf(elev - 2) / 14.0f);
+        Color top = mix(Color(0x050817), Color(0x2F86E8), day);
+        Color low = mix(mix(Color(0x141B3C), Color(0xA9DBFF), day), Color(0xFF8A4C), glow);
+        for (int y = 0; y < 190; y += 2) {
+          rect(0, y, 320, 2, mix(top, low, y / 190.0f));
+        }
+        if (day < 0.4f) {
+          for (int i = 0; i < 26; i++) {
+            float b = (0.4f - day) * 2.5f * (0.6f + 0.4f * sinf(t * 1.5f + i));
+            rect(rnd(i + 3) * 318, rnd(i + 71) * 130, 2, 2, mix(top, Color(0xFFFFFF), b));
+          }
+        }
+        float sx = 20 + sunx * 280;
+        float sy = 168 - elev * 1.6f;
+        if (elev > -8) {
+          circ(sx, sy, 27 + 2 * sinf(t * 1.2f), mix(low, Color(0xFFF1B0), 0.45f));
+          circ(sx, sy, 20, mix(Color(0xFFB03A), Color(0xFFF6D0), day));
+        }
+        for (int x = 0; x < 320; x += 4) {
+          float a = 158 + 12 * sinf(x * 0.021f + 1) + 5 * sinf(x * 0.05f);
+          rect(x, a, 4, 240 - a, mix(Color(0x0C1B26), Color(0x5DA271), day));
+        }
+        for (int x = 0; x < 320; x += 4) {
+          float a = 192 + 9 * sinf(x * 0.017f + 4);
+          rect(x, a, 4, 240 - a, mix(Color(0x08121A), Color(0x37804F), day));
+        }
+        rect(232, 164, 44, 32, mix(Color(0x20242E), Color(0xF4EDE2), day));
+        quad(224, 166, 242, 144, 266, 144, 284, 166, mix(Color(0x12141B), Color(0x9C4A38), day));
+        quad(236, 161, 246, 148, 262, 148, 270, 161, pv > 50 ? Color(0x2B6CB8) : Color(0x1B2740));
+        Color win = mix(Color(0xFFD27A), Color(0x7FB6D9), day);
+        rect(239, 174, 11, 11, win);
+        rect(258, 174, 11, 11, win);
+        txt(16, 30, id(f_l), Color(0xFFFFFF), 0, watt(pv));
+        txt(16, 218, id(f_s), Color(0xFFFFFF), 0, "Haus " + watt(load));
+        if (hasbatt) {
+          txt(304, 218, id(f_s), Color(0xFFFFFF), 2, "Akku " + num(soc, 0) + " %");
+        }
+      }
+      if (theme == 3) {  // Zahl
+        bool gut = grid <= 30;
+        Color bg = gut ? Color(0x0B6B33) : Color(0xA3231C);
+        fill(bg);
+        float p = 60 + 14 * sinf(t * 0.9f);
+        circ(292, 14, p + 34, mix(bg, Color(0xFFFFFF), 0.05f));
+        circ(292, 14, p, mix(bg, Color(0xFFFFFF), 0.10f));
+        txt(20, 32, id(f_m), Color(0xFFFFFF), 0, grid > 30 ? "Netzbezug" : (grid < -30 ? "Überschuss" : "Ausgeglichen"));
+        txt(14, 106, id(f_xl), Color(0xFFFFFF), 0, num(fabsf(grid) / 1000, 1));
+        txt(20, 182, id(f_m), Color(0xFFFFFF), 0, "Kilowatt");
+        txt(20, 214, id(f_s), mix(bg, Color(0xFFFFFF), 0.8f), 0, "Solar " + watt(pv) + "  ·  Haus " + watt(load));
+      }
+      if (theme == 4) {  // Tacho
+        fill(Color(0x0A0A0C));
+        float scale = ceilf(peak / 4000) * 4000;
+        float v = clamp01(pv / scale);
+        for (int i = 0; i < 40; i++) {
+          float f = i / 39.0f;
+          float a = (150 + 240 * f) * 0.0174533f;
+          Color c = mix(Color(0xFFD60A), Color(0xFF6A00), f);
+          if (f > v) {
+            c = Color(0x2C2C2E);
+          }
+          thick(160 + 98 * cosf(a), 128 + 98 * sinf(a), 160 + 116 * cosf(a), 128 + 116 * sinf(a), 5, c);
+        }
+        for (int i = 0; i <= 4; i++) {
+          float a = (150 + 60 * i) * 0.0174533f;
+          txt(160 + 80 * cosf(a), 128 + 80 * sinf(a), id(f_s), Color(0x98989D), 1, num(scale * i / 4000.0f, 0));
+        }
+        float n = (150 + 240 * v + 0.6f * sinf(t * 7) * v) * 0.0174533f;
+        tri(160 + 92 * cosf(n), 128 + 92 * sinf(n), 160 + 6 * sinf(n), 128 - 6 * cosf(n), 160 - 6 * sinf(n), 128 + 6 * cosf(n), Color(0xFF453A));
+        circ(160, 128, 13, Color(0xF2F2F7));
+        circ(160, 128, 6, Color(0x0A0A0C));
+        txt(160, 182, id(f_l), Color(0xFFFFFF), 1, num(pv / 1000, 1));
+        txt(160, 212, id(f_s), Color(0x98989D), 1, "kW Solar");
+      }
+      if (theme == 5) {  // Kurve
+        fill(Color(0x000000));
+        txt(16, 28, id(f_l), Color(0xFFFFFF), 0, watt(pv));
+        if (haskwh) {
+          txt(304, 20, id(f_s), Color(0x98989D), 2, "Heute");
+          txt(304, 42, id(f_m), Color(0xFFD60A), 2, num(kwh, 1) + " kWh");
+        }
+        float top = 500;
+        for (int i = 0; i < 48; i++) {
+          top = fmaxf(top, hist[i]);
+        }
+        for (int i = 0; i < 4; i++) {
+          rect(16, 74 + i * 44, 288, 1, Color(0x2C2C2E));
+        }
+        int cur = floorf(h * 2);
+        for (int i = 0; i < 48; i++) {
+          float b = hist[i] / top * 130;
+          if (b > 1) {
+            Color c = mix(Color(0xB86E00), Color(0xFFD60A), b / 130);
+            if (i == cur) {
+              c = mix(Color(0xFFD60A), Color(0xFFFFFF), 0.5f + 0.5f * sinf(t * 3));
+            }
+            rect(16 + i * 6, 206 - b, 4, b, c);
+          }
+        }
+        for (int i = 0; i <= 4; i++) {
+          txt(16 + i * 72, 224, id(f_s), Color(0x98989D), i == 0 ? 0 : (i == 4 ? 2 : 1), num(i * 6, 0));
+        }
+      }
+      if (theme == 6) {  // Akku
+        fill(Color(0x000000));
+        float v = hasbatt ? soc / 100.0f : autark;
+        Color c = v > 0.5f ? Color(0x30D158) : (v > 0.2f ? Color(0xFFD60A) : Color(0xFF453A));
+        pill(14, 40, 272, 144, 28, Color(0x48484A));
+        pill(18, 44, 264, 136, 24, Color(0x000000));
+        pill(292, 90, 12, 44, 6, Color(0x48484A));
+        pill(24, 50, 252, 124, 18, Color(0x141416));
+        for (int y = 50; y < 174; y += 2) {
+          float rund = 0;
+          if (y < 68) {
+            rund = 18 - sqrtf(fmaxf(0, 324 - (68.0f - y) * (68.0f - y)));
+          }
+          if (y > 155) {
+            rund = 18 - sqrtf(fmaxf(0, 324 - (y - 155.0f) * (y - 155.0f)));
+          }
+          float edge = 252 * v + (v < 0.97f ? 5 * sinf(y * 0.06f + t * 2.4f) : 0);
+          float right = fminf(edge, 252 - rund);
+          if (right > rund) {
+            rect(24 + rund, y, right - rund, 2, mix(c, Color(0x000000), (y - 50) / 300.0f));
+          }
+        }
+        for (int i = 0; i < 7; i++) {
+          float q = fmodf(rnd(i + 5) + t * (0.10f + 0.12f * rnd(i + 40)), 1.0f);
+          if (batt > 20 && v > 0.15f) {
+            circ(40 + rnd(i + 20) * (252 * v - 32), 164 - q * 104, 2 + 3 * rnd(i), mix(c, Color(0xFFFFFF), 0.35f));
+          }
+        }
+        txt(150, 112, id(f_l), Color(0xFFFFFF), 1, num(v * 100, 0) + " %");
+        txt(16, 20, id(f_s), Color(0x98989D), 0, hasbatt ? "Akku" : "Autarkie");
+        txt(304, 20, id(f_s), Color(0xFFD60A), 2, "Solar " + watt(pv));
+        if (hasbatt) {
+          txt(160, 212, id(f_m), Color(0xFFFFFF), 1, batt > 20 ? "Lädt mit " + watt(batt) : (batt < -20 ? "Versorgt mit " + watt(batt) : watt(0) + " · Pause"));
+        } else {
+          txt(160, 212, id(f_m), Color(0xFFFFFF), 1, "Haus " + watt(load));
+        }
+      }
+      if (theme == 7) {  // Pixel
+        bool tag = elev > 0;
+        fill(tag ? Color(0x5C94FC) : Color(0x10103A));
+        float w = fmodf(t * 8, 400) - 60;
+        Color wc = tag ? Color(0xFFFFFF) : Color(0x3A3A78);
+        sprite(floorf(w / 4) * 4, 60, 4, 12, "....####......########..############", wc);
+        sprite(floorf(fmodf(w + 230, 400) / 4) * 4 - 40, 88, 4, 12, "....####......########..############", wc);
+        if (tag) {
+          sprite(236, 40 + floorf(sinf(t * 2)) * 4, 6, 9, "#...#...#...........#####....#####..#.#####.#..#####....#####...........#...#...#", Color(0xFFD800));
+        } else {
+          sprite(250, 40, 6, 6, "..###..###..##....##.....###....####", Color(0xF8F8D0));
+        }
+        rect(0, 192, 320, 48, Color(0xC84C0C));
+        rect(0, 192, 320, 8, tag ? Color(0x00A800) : Color(0x005800));
+        for (int i = 0; i < 20; i++) {
+          rect(i * 16, 214, 14, 2, Color(0x7C2800));
+          rect(i * 16 + 8, 230, 14, 2, Color(0x7C2800));
+        }
+        sprite(200, 128, 8, 8, "...##.....####...######.########", Color(0xA81000));
+        rect(208, 160, 48, 32, Color(0xFCD8A8));
+        rect(216, 168, 8, 8, tag ? Color(0x3CBCFC) : Color(0xFFD800));
+        rect(236, 168, 12, 24, Color(0x7C2800));
+        int coins = ceilf(clamp01(pv / peak) * 6);
+        for (int i = 0; i < coins; i++) {
+          float up = fmodf(t * 2 + i, 6) < 1 ? 6 : 0;
+          rect(24 + i * 26, 150 - up, 12, 20, Color(0xFFD800));
+          rect(28 + i * 26, 154 - up, 4, 12, Color(0xC88000));
+        }
+        txt(12, 18, id(f_px), Color(0xFFFFFF), 0, "SOLAR " + watt(pv));
+        txt(12, 38, id(f_px), Color(0xFFFFFF), 0, "HAUS  " + watt(load));
+        txt(308, 18, id(f_px), Color(0xFFFFFF), 2, hasbatt ? num(soc, 0) + "%" : num(autark * 100, 0) + "%");
+      }
+      if (theme == 8) {  // Terminal
+        fill(Color(0x020A04));
+        float scan = fmodf(t * 40, 260);
+        for (int y = 0; y < 240; y += 4) {
+          rect(0, y, 320, 1, fabsf(y - scan) < 14 ? Color(0x0C3A18) : Color(0x031006));
+        }
+        Color g = Color(0x3BFF6F);
+        Color d = Color(0x1B8A3A);
+        txt(10, 18, id(f_term), d, 0, "wichtel@solar:~ watch");
+        txt(10, 48, id(f_term), g, 0, "PV   [" + bar(clamp01(pv / peak), 12) + "]");
+        txt(310, 48, id(f_term), g, 2, watt(pv));
+        txt(10, 74, id(f_term), g, 0, "HAUS [" + bar(clamp01(load / peak), 12) + "]");
+        txt(310, 74, id(f_term), g, 2, watt(load));
+        txt(10, 100, id(f_term), g, 0, "NETZ [" + bar(clamp01(fabsf(grid) / peak), 12) + "]");
+        txt(310, 100, id(f_term), imp > 20 ? Color(0xFFB000) : g, 2, watt(grid));
+        if (hasbatt) {
+          txt(10, 126, id(f_term), g, 0, "AKKU [" + bar(soc / 100, 12) + "]");
+          txt(310, 126, id(f_term), g, 2, num(soc, 0) + " %");
+        }
+        txt(10, 162, id(f_term), d, 0, imp > 20 ? "> bezug aktiv" : "> autark, alles gut");
+        txt(10, 188, id(f_term), d, 0, haskwh ? "> heute " + num(kwh, 1) + " kWh" : "> autarkie " + num(autark * 100, 0) + " %");
+        txt(10, 216, id(f_term), g, 0, fmodf(t, 1) < 0.5f ? "> _" : ">");
+      }
+      if (theme == 9) {  // Wichtel
+        bool tag = elev > 0;
+        Color sky = mix(Color(0x0B1230), Color(0x8CC8EE), clamp01((elev + 4) / 20.0f));
+        fill(sky);
+        for (int i = 0; i < 30; i++) {
+          float q = fmodf(rnd(i + 9) + t * (0.04f + 0.05f * rnd(i + 50)), 1.0f);
+          circ(rnd(i + 100) * 320 + 6 * sinf(t + i), q * 214, 1 + 2 * rnd(i + 30), Color(0xFFFFFF));
+        }
+        circ(60, 330, 130, Color(0xE6EEF7));
+        circ(250, 340, 142, Color(0xF7FAFF));
+        rect(0, 214, 320, 26, Color(0xF7FAFF));
+        float p = clamp01(pv / peak);
+        float hop = pv > load && tag ? fabsf(sinf(t * 4)) * 7 : 0;
+        float b = 214 - hop;
+        float tip = 116 - p * 88 - hop;
+        float sway = 5 * sinf(t * 1.6f);
+        pill(200, b - 62, 72, 62, 26, Color(0x3C5A80));
+        pill(206, b - 10, 28, 14, 7, Color(0x3B2A20));
+        pill(240, b - 10, 28, 14, 7, Color(0x3B2A20));
+        circ(198, b - 34 - hop, 9, Color(0xC4372F));
+        circ(274, b - 34 - hop, 9, Color(0xC4372F));
+        tri(200, b - 66, 272, b - 66, 236 + sway * 0.4f, b - 4, Color(0xFFFFFF));
+        circ(214, b - 60, 14, Color(0xFFFFFF));
+        circ(258, b - 60, 14, Color(0xFFFFFF));
+        circ(236, b - 50, 20, Color(0xFFFFFF));
+        tri(192, b - 64, 280, b - 64, 236 + sway, tip, Color(0xD8352B));
+        pill(188, b - 72, 96, 13, 6, Color(0xF4F4F4));
+        circ(236 + sway, tip, 8, Color(0xFFFFFF));
+        circ(236, b - 55, 9, Color(0xF2B08C));
+        Color ink = tag ? Color(0x0B2036) : Color(0xFFFFFF);
+        if (!tag) {
+          for (int i = 0; i < 3; i++) {
+            float q = fmodf(t * 0.3f + i / 3.0f, 1.0f);
+            txt(290 + 8 * sinf(q * 6), b - 80 - q * 60, id(f_m), mix(Color(0xFFFFFF), sky, q), 1, "z");
+          }
+        }
+        txt(16, 34, id(f_l), ink, 0, watt(pv));
+        txt(16, 68, id(f_s), ink, 0, !tag ? "Der Wichtel schläft" : (pv > load ? "Mehr als genug Sonne" : "Er wartet auf Sonne"));
+        txt(16, 92, id(f_s), ink, 0, "Haus " + watt(load));
+        if (hasbatt) {
+          txt(16, 114, id(f_s), ink, 0, "Akku " + num(soc, 0) + " %");
+        }
+      }
+      //@@ENDE
+
+      // ---------- Theme-Name nach Tippen ----------
+      if (t - id(g_toast) < 2.0f) {
+        pill(100, 194, 120, 34, 17, Color(0xF2F2F7));
+        txt(160, 211, id(f_s), Color(0x000000), 1, id(theme_sel).current_option().c_str());
+      }
