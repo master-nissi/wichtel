@@ -1,7 +1,7 @@
 // 3D-Modell: Geschenkbox und Cheap Yellow Display, Maße in Millimetern / 10
 import * as T from '../vendor/three.module.min.js';
 
-const mat = (color, roughness = .5, metalness = 0, extra = {}) => new T.MeshStandardMaterial({ color, roughness, metalness, ...extra });
+export const mat = (color, roughness = .5, metalness = 0, extra = {}) => new T.MeshStandardMaterial({ color, roughness, metalness, ...extra });
 const box = (w, h, d, m, x = 0, y = 0, z = 0) => { const o = new T.Mesh(new T.BoxGeometry(w, h, d), m); o.position.set(x, y, z); return o; };
 function slab(w, h, d, r, m, holes = []) {
   const s = new T.Shape(), x = -w / 2, y = -h / 2;
@@ -21,11 +21,7 @@ function label(text, w, h, px, color) {
   return new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshStandardMaterial({ map: t, transparent: true, roughness: .6 }));
 }
 
-export function build(canvas, screen) {
-  const r = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
-  r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
-  const scene = new T.Scene(), cam = new T.PerspectiveCamera(28, 1, .1, 200);
-
+export function studioLight(r, scene) {
   // Studiolicht als Umgebung
   const studio = new T.Scene(); studio.background = new T.Color(0x08080a);
   const glow = (w, h, x, y, z, i) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: new T.Color(i, i, i), side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); studio.add(m); };
@@ -33,9 +29,11 @@ export function build(canvas, screen) {
   const pm = new T.PMREMGenerator(r); scene.environment = pm.fromScene(studio, .03).texture;
   const key = new T.DirectionalLight(0xffffff, 1.6); key.position.set(-4, 7, 9); scene.add(key);
   const back = new T.DirectionalLight(0xffffff, 1.2); back.position.set(5, 5, -8); scene.add(back);
+}
 
-  // ---- Display ----
-  const dev = new T.Group(); scene.add(dev);
+export function device(screen) {
+  // Vorne gesehen: USB rechts, Antenne und Lichtsensor links
+  const dev = new T.Group();
   const gold = mat(0xd8b25a, .3, 1), steel = mat(0xd5d8de, .36, .55), black = mat(0x101012, .5), white = mat(0xf1efe8, .55), pcb = mat(0xf5bd00, .42);
   const holes = [[-3.9, 2.1], [3.9, 2.1], [-3.9, -2.1], [3.9, -2.1]];
   dev.add(slab(8.6, 5, .16, .3, pcb, holes.map(h => [...h, .16])));
@@ -43,21 +41,31 @@ export function build(canvas, screen) {
   dev.add(slab(6.95, 4.98, .3, .06, mat(0xe9e9ec, .5), []).translateZ(.26));
   dev.add(slab(6.9, 4.92, .05, .06, mat(0x050506, .12, 0), []).translateZ(.44));
   const tex = new T.CanvasTexture(screen); tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 8;
-  const lcd = new T.Mesh(new T.PlaneGeometry(5.76, 4.32), new T.MeshBasicMaterial({ map: tex, toneMapped: false })); lcd.position.set(-.18, 0, .491); dev.add(lcd);
-  const ldr = new T.Mesh(new T.CylinderGeometry(.14, .14, .1, 24), mat(0xb5522d, .5)); ldr.rotation.x = Math.PI / 2; ldr.position.set(-3.95, 1.2, .14); dev.add(ldr);
+  const lcd = new T.Mesh(new T.PlaneGeometry(5.76, 4.32), new T.MeshBasicMaterial({ map: tex, toneMapped: false })); lcd.position.set(-.275, 0, .491); dev.add(lcd);
+  const ldr = new T.Mesh(new T.CylinderGeometry(.14, .14, .1, 24), mat(0xb5522d, .5)); ldr.rotation.x = Math.PI / 2; ldr.position.set(-3.95, -1.4, .14); dev.add(ldr);
 
   const b = new T.Group(); b.rotation.y = Math.PI; b.position.z = -.1; dev.add(b);
-  b.add(box(1.8, 2.55, .08, black, -2.6, .6, .05), slab(1.58, 1.75, .22, .06, steel).translateX(-2.6).translateY(.35).translateZ(.2));
-  const esp = label('ESP32\nWROOM-32', 1.4, .8, 24, '#4a4c52'); esp.position.set(-2.6, .4, .335); b.add(esp);
-  for (let i = 0; i < 5; i++) b.add(box(.12, .3, .02, gold, -3.2 + i * .3, 1.62, .1));
-  b.add(box(.78, .56, .28, steel, 3.95, -.55, .14), box(.9, .74, .32, steel, 3.9, .65, .16));
-  b.add(box(.5, .16, .1, black, 4.34, -.55, .14), box(.6, .2, .12, black, 4.34, .65, .16));
-  for (const [x, y] of [[-.6, -2.05], [.75, -2.05], [2.1, -2.05], [1.2, 2.05]]) { b.add(box(.95, .5, .42, white, x, y, .21)); for (let i = 0; i < 4; i++) b.add(box(.05, .2, .02, gold, x - .3 + i * .2, y, .43)); }
-  b.add(box(1.45, 1.5, .18, steel, .1, .85, .09), box(.5, .5, .14, black, 1.6, -.5, .07), box(.42, .42, .14, black, .8, -.6, .07));
-  for (const y of [1.45, 1.9]) { b.add(box(.36, .36, .14, steel, 2.9, y, .07)); const k = new T.Mesh(new T.CylinderGeometry(.09, .09, .1, 20), black); k.rotation.x = Math.PI / 2; k.position.set(2.9, y, .18); b.add(k); }
-  const ledM = mat(0xffffff, .3, 0, { emissive: 0x30d158, emissiveIntensity: 2 }); b.add(box(.3, .3, .1, ledM, 2.35, .3, .06));
-  for (let i = 0; i < 26; i++) { const a = i * 2.399, q = .35 + i * .055; b.add(box(.12, .07, .05, i % 3 ? black : white, .4 + Math.cos(a) * q * 1.4, -.75 + Math.sin(a) * q * .55, .03)); }
-  const sil = label('Cheap Yellow Display', 2.6, .3, 20, '#3a2c00'); sil.position.set(-2.6, -1.15, .02); b.add(sil);
+  b.add(box(2.55, 1.8, .08, black, 3, 0, .05), slab(1.75, 1.58, .22, .06, steel).translateX(2.65).translateZ(.2));
+  const esp = label('ESP32\nWROOM-32', 1.4, .8, 24, '#4a4c52'); esp.position.set(2.65, 0, .335); b.add(esp);
+  for (let i = 0; i < 5; i++) b.add(box(.3, .12, .02, gold, 3.95, -.6 + i * .3, .1));
+  b.add(box(.6, .78, .27, steel, -4.06, -.93, .135), box(.12, .5, .1, black, -4.33, -.93, .135));
+  b.add(box(.55, 1, .42, white, -3.9, .9, .21)); for (let i = 0; i < 4; i++) b.add(box(.2, .05, .02, gold, -3.9, .6 + i * .2, .43));
+  for (const [x, y] of [[1.18, -2.1], [2.78, -2.1], [-1.52, 2.1]]) { b.add(box(.95, .5, .42, white, x, y, .21)); for (let i = 0; i < 4; i++) b.add(box(.05, .2, .02, gold, x - .3 + i * .2, y, .43)); }
+  b.add(box(1.5, 1.45, .18, steel, -.49, -1.75, .09), box(.5, .5, .14, black, -1.9, .3, .07), box(.42, .42, .14, black, -1, .6, .07));
+  for (const x of [2.97, 3.37]) { b.add(box(.3, .3, .14, steel, x, 2.02, .07)); const k = new T.Mesh(new T.CylinderGeometry(.08, .08, .1, 20), black); k.rotation.x = Math.PI / 2; k.position.set(x, 2.02, .18); b.add(k); }
+  const ledM = mat(0xffffff, .3, 0, { emissive: 0x30d158, emissiveIntensity: 2 }); b.add(box(.3, .3, .1, ledM, -2.6, 1.5, .06));
+  for (let i = 0; i < 26; i++) { const a = i * 2.399, q = .35 + i * .055; b.add(box(.12, .07, .05, i % 3 ? black : white, .1 + Math.cos(a) * q * 1, .3 + Math.sin(a) * q * .8, .03)); }
+  const sil = label('Cheap Yellow Display', 2.6, .3, 20, '#3a2c00'); sil.position.set(-2.7, -1.75, .02); b.add(sil);
+  return { dev, tex, ledM };
+}
+
+export function build(canvas, screen) {
+  const r = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.05;
+  const scene = new T.Scene(), cam = new T.PerspectiveCamera(28, 1, .1, 200);
+
+  studioLight(r, scene);
+  const { dev, tex, ledM } = device(screen); scene.add(dev);
 
   // ---- Geschenk ----
   const gift = new T.Group(); scene.add(gift);

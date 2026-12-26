@@ -68,7 +68,7 @@ function build() {
 substitutions:
   theme: ${THEMES[S.theme][0]}
   cyd_model: ${board}
-  rotation: "${board.endsWith('9342') ? 0 : 90}"
+  rotation: "${(board.endsWith('9342') ? 0 : 90) + ($('#flip').checked ? 180 : 0)}"
   peak: "14725"
 ${ents.map(([k, v]) => `  ${k}: ${v}`).join('\n')}
   faktor: "${$('#kw').checked ? 1000 : 1}"
@@ -157,6 +157,20 @@ $('#waves').innerHTML = [0, 1, 2].map(i => `<path style="animation-delay:${i * .
 const hot = () => { ph.classList.add('hot'); $('#pstate').textContent = 'Bewegung erkannt.'; clearTimeout(cool); cool = setTimeout(() => { ph.classList.remove('hot'); $('#pstate').textContent = 'Alles ruhig. Beweg dich.'; }, 1600); };
 ph.addEventListener('pointermove', hot); ph.addEventListener('pointerdown', hot); ph.addEventListener('touchmove', hot, { passive: true });
 
+/* ---------- Gehäuse ---------- */
+const c3 = $('#case3'), ex = $('#explode'), C = { yaw: -.5, pitch: .22, e: calm ? 0 : 1, goal: 0, view: null, busy: false };
+const COLORS = [['Weiß', '#f2f1ec'], ['Schwarz', '#1d1d1f'], ['Grau', '#8e8e93'], ['Gelb', '#f5bd00']];
+$('#sw').innerHTML = COLORS.map(([n, c], i) => `<label><input type="radio" name="sw" value="${c}" aria-label="${n}"${i ? '' : ' checked'}><span style="background:${c}"></span></label>`).join('');
+$('#sw').addEventListener('change', e => C.view?.color(e.target.value));
+ex.addEventListener('input', () => C.goal = +ex.value);
+c3.addEventListener('pointerdown', e => { C.drag = [e.clientX, e.clientY, C.yaw, C.pitch]; c3.setPointerCapture(e.pointerId); });
+c3.addEventListener('pointermove', e => { if (!C.drag) return; C.yaw = C.drag[2] + (e.clientX - C.drag[0]) * .009; C.pitch = Math.max(-1.2, Math.min(1.2, C.drag[3] + (e.clientY - C.drag[1]) * .007)); });
+for (const n of ['pointerup', 'pointercancel']) c3.addEventListener(n, () => C.drag = null);
+async function loadCase() {
+  C.busy = true;
+  try { C.view = await (await import('./case.js')).buildCase(c3, screen); C.view.color($('#sw input:checked').value); } catch (e) { console.error(e); c3.hidden = true; $('.casectl').hidden = true; }
+}
+
 /* ---------- Bühne ---------- */
 const show = $('#show'), main = $('#main'), screen = document.createElement('canvas'); screen.width = 960; screen.height = 720;
 let mx = 0, my = 0, sx = 0, sy = 0, sp = 0, t0 = performance.now(), last = t0, tick = 0;
@@ -192,6 +206,10 @@ function loop(now) {
       const y = (1 - o) * (sp < (b + c) / 2 ? 40 : -40);
       el.style.transform = `translateY(${el.id === 'c0' || innerWidth <= 800 ? y + 'px' : `calc(-50% + ${y}px)`})`;
     }
+  }
+  if (vis(c3)) {
+    if (!C.busy) loadCase();
+    if (C.view) { draw(screen, S.theme, v, t); C.e += (C.goal - C.e) * (calm ? 1 : 1 - Math.exp(-dt * 2.6)); C.view.frame(C.e, C.yaw + (calm || C.drag ? 0 : Math.sin(t * .5) * .06), C.pitch, calm ? 0 : t); }
   }
   if (vis(main)) draw(main, S.theme, v, t);
   if (vis(strip)) { const n = tick % 10, b = thumbs[n]; if (vis(b)) draw($('canvas', b), n, v, t); const m = (n + 5) % 10; if (vis(thumbs[m])) draw($('canvas', thumbs[m]), m, v, t); }
